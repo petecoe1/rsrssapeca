@@ -1,0 +1,586 @@
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local rootPart = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+
+local leftShoulder = character:FindFirstChild("Left Shoulder", true) or character:FindFirstChild("LeftShoulder", true)
+local rightShoulder = character:FindFirstChild("Right Shoulder", true) or character:FindFirstChild("RightShoulder", true)
+
+local leftC0 = leftShoulder and leftShoulder.C0
+local rightC0 = rightShoulder and rightShoulder.C0
+
+-- === CONFIGURAÇÕES ===
+local grudado = false
+local alvo = nil
+local distanciaAtras = 1.8 
+local amplitude = 0.8
+local velocidade = 14
+
+local function setColisao(estado)
+    for _, part in pairs(character:GetChildren()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = estado
+        end
+    end
+end
+
+local function obterPlayerProximo()
+    local menorDistancia = 15 
+    local selecionado = nil
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= player and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            local dist = (rootPart.Position - p.Character.HumanoidRootPart.Position).Magnitude
+            if dist < menorDistancia then
+                menorDistancia = dist
+                selecionado = p.Character.HumanoidRootPart
+            end
+        end
+    end
+    return selecionado
+end
+
+RunService.Heartbeat:Connect(function()
+    if grudado and alvo and alvo.Parent then
+        setColisao(false)
+        
+        local balanco = math.sin(tick() * velocidade)
+        local offsetZ = distanciaAtras + (balanco * amplitude)
+        
+        local alvoPos = alvo.Position
+        local direcaoAtras = (alvo.CFrame.LookVector * -offsetZ)
+        
+        -- === AJUSTE DE ALTURA MODIFICADO ===
+        -- Diminuí os valores para você subir um pouco:
+        -- R15 era 1.2 -> agora 0.8
+        -- R6 era 0.2 -> agora 0.0
+        local ajusteY = (humanoid.RigType == Enum.HumanoidRigType.R15) and 0.8 or 0.0
+        local alturaChao = alvoPos.Y - ajusteY
+        
+        rootPart.Velocity = Vector3.new(0,0,0) 
+        rootPart.CFrame = CFrame.new(
+            alvoPos.X + direcaoAtras.X,
+            alturaChao,
+            alvoPos.Z + direcaoAtras.Z
+        ) * CFrame.Angles(0, math.rad(alvo.Orientation.Y), 0)
+        
+        if leftShoulder and rightShoulder then
+            local rot = math.rad(balanco * 30)
+            leftShoulder.C0 = leftC0 * CFrame.Angles(math.rad(40) + rot, 0, math.rad(15))
+            rightShoulder.C0 = rightC0 * CFrame.Angles(math.rad(40) + rot, 0, math.rad(-15))
+        end
+    else
+        if grudado or alvo then
+            setColisao(true)
+            if leftShoulder and rightShoulder then
+                leftShoulder.C0 = leftC0
+                rightShoulder.C0 = rightC0
+            end
+            grudado = false
+            alvo = nil
+        end
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, proc)
+    if proc then return end
+    if input.KeyCode == Enum.KeyCode.H then
+        if not grudado then
+            alvo = obterPlayerProximo()
+            grudado = alvo ~= nil
+        else
+            grudado = false
+        end
+    end
+end)
+
+local UserInputService = game:GetService("UserInputService")
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Configurações de Cor e Material
+local corMarrom = Color3.fromRGB(101, 67, 33)
+local corRosa = Color3.fromRGB(255, 182, 193)
+local corPelo = Color3.new(0, 0, 0) -- Preto
+local materialLiso = Enum.Material.SmoothPlastic
+
+-- =========================================================
+-- NOVO: FUNÇÃO PARA AJUSTAR COR DA PELE DO PERSONAGEM
+-- =========================================================
+local function ajustarCorDaPele()
+    local bodyColors = character:FindFirstChildOfClass("BodyColors")
+    if bodyColors then
+        bodyColors.HeadColor3 = corMarrom
+        bodyColors.LeftArmColor3 = corMarrom
+        bodyColors.RightArmColor3 = corMarrom
+        bodyColors.LeftLegColor3 = corMarrom
+        bodyColors.RightLegColor3 = corMarrom
+        bodyColors.TorsoColor3 = corMarrom
+    else
+        -- Caso não haja BodyColors (R6 antigo ou modelos custom), tenta pintar as partes
+        for _, part in pairs(character:GetChildren()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                part.Color = corMarrom
+            end
+        end
+    end
+end
+
+ajustarCorDaPele()
+-- =========================================================
+
+-- Configurações do Objeto
+local numSegmentos = 5
+local comprimentoTotal = 3.0
+local alturaSegmento = comprimentoTotal / numSegmentos
+local larguraCilindro = 0.8
+local estaRigido = false
+local segmentos = {}
+local weldsDeRigidez = {}
+
+-- Configurações dos "Cabelos"
+local densidadePelos = 40 
+local larguraPelo = 0.025
+
+-- Limpeza de objetos antigos
+for _, obj in pairs(character:GetChildren()) do
+    if obj.Name == "EsferaFixa" or obj.Name == "ParteFlexivel" or obj.Name == "PontaRedonda" or obj.Name == "Pelo" then
+        obj:Destroy()
+    end
+end
+
+-- Função para adicionar muitos pelos
+local function adicionarPelos(parte, ehEsfera)
+    for i = 1, densidadePelos do
+        local pelo = Instance.new("Part")
+        pelo.Name = "Pelo"
+        local comprimentoAleatorio = 0.2 + (math.random() * 0.15)
+        pelo.Size = Vector3.new(larguraPelo, comprimentoAleatorio, larguraPelo)
+        pelo.Color = corPelo
+        pelo.Material = materialLiso
+        pelo.CanCollide = false
+        pelo.Parent = character
+        
+        local direcao
+        if ehEsfera then
+            local angulo1 = math.rad(math.random(0, 360))
+            local angulo2 = math.rad(math.random(0, 360))
+            direcao = Vector3.new(
+                math.sin(angulo1) * math.cos(angulo2),
+                math.sin(angulo1) * math.sin(angulo2),
+                math.cos(angulo1)
+            )
+            pelo.CFrame = (parte.CFrame * CFrame.new(direcao * (parte.Size.X/2))) * CFrame.lookAt(Vector3.new(0,0,0), direcao) * CFrame.Angles(math.rad(90), 0, 0)
+        else
+            local angulo = math.rad(math.random(0, 360))
+            local posAoLongo = (math.random() - 0.5) * parte.Size.X
+            local raio = parte.Size.Y / 2
+            local localPos = Vector3.new(posAoLongo, math.cos(angulo) * raio, math.sin(angulo) * raio)
+            direcao = (localPos * Vector3.new(0, 1, 1)).Unit
+            pelo.CFrame = parte.CFrame * CFrame.new(localPos) * CFrame.lookAt(Vector3.new(0,0,0), direcao) * CFrame.Angles(math.rad(90), 0, 0)
+        end
+        
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = parte
+        weld.Part1 = pelo
+        weld.Parent = pelo
+    end
+end
+
+-- 1. Criar as duas esferas de base
+local function criarEsferaBase(nome, offset)
+    local esfera = Instance.new("Part")
+    esfera.Name = "EsferaFixa"
+    esfera.Shape = Enum.PartType.Ball
+    esfera.Size = Vector3.new(1.1, 1.1, 1.1)
+    esfera.Color = corMarrom
+    esfera.Material = materialLiso
+    esfera.CanCollide = false
+    esfera.Parent = character
+    esfera.CFrame = rootPart.CFrame * offset
+
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = rootPart
+    weld.Part1 = esfera
+    weld.Parent = esfera
+    
+    adicionarPelos(esfera, true)
+    return esfera
+end
+
+criarEsferaBase("E_Esq", CFrame.new(-0.55, -1.1, -0.6))
+criarEsferaBase("E_Dir", CFrame.new(0.55, -1.1, -0.6))
+
+-- 2. Criar os Segmentos
+local ultimoAncoradouro = rootPart
+local posicaoAncoragem = Vector3.new(0, -1.1, -0.7)
+
+for i = 1, numSegmentos do
+    local segmento = Instance.new("Part")
+    segmento.Name = "ParteFlexivel"
+    segmento.Shape = Enum.PartType.Cylinder
+    segmento.Size = Vector3.new(alturaSegmento, larguraCilindro, larguraCilindro)
+    segmento.Material = materialLiso
+    
+    if i == numSegmentos then
+        segmento.Color = corRosa
+    else
+        segmento.Color = corMarrom
+        adicionarPelos(segmento, false)
+    end
+
+    segmento.CanCollide = true
+    segmento.Parent = character
+    segmento.CFrame = rootPart.CFrame * CFrame.new(0, -1.1, -0.7 - (i * alturaSegmento)) * CFrame.Angles(0, math.rad(90), 0)
+
+    local att0 = Instance.new("Attachment")
+    att0.Parent = ultimoAncoradouro
+    att0.Position = (ultimoAncoradouro == rootPart) and posicaoAncoragem or Vector3.new(alturaSegmento/2, 0, 0)
+
+    local att1 = Instance.new("Attachment")
+    att1.Parent = segmento
+    att1.Position = Vector3.new(-alturaSegmento/2, 0, 0)
+
+    local socket = Instance.new("BallSocketConstraint")
+    socket.Attachment0 = att0
+    socket.Attachment1 = att1
+    socket.Parent = segmento
+    socket.LimitsEnabled = true
+    socket.UpperAngle = 20 
+    
+    table.insert(segmentos, segmento)
+    ultimoAncoradouro = segmento
+end
+
+-- 3. ADICIONAR A PONTA REDONDA
+local ultimoSeg = segmentos[#segmentos]
+local ponta = Instance.new("Part")
+ponta.Name = "PontaRedonda"
+ponta.Shape = Enum.PartType.Ball
+ponta.Size = Vector3.new(larguraCilindro, larguraCilindro, larguraCilindro)
+ponta.Color = corRosa
+ponta.Material = materialLiso
+ponta.CanCollide = true
+ponta.Parent = character
+ponta.CFrame = ultimoSeg.CFrame * CFrame.new(alturaSegmento/2, 0, 0)
+
+local weldPonta = Instance.new("WeldConstraint")
+weldPonta.Part0 = ultimoSeg
+weldPonta.Part1 = ponta
+weldPonta.Parent = ponta
+
+-- 4. Função de Rigidez (Tecla F)
+local function alternarRigidez()
+    estaRigido = not estaRigido
+    if estaRigido then
+        for i, seg in ipairs(segmentos) do
+            local offsetZ = -0.7 - (i * alturaSegmento)
+            seg.CFrame = rootPart.CFrame * CFrame.new(0, -1.1, offsetZ) * CFrame.Angles(0, math.rad(90), 0)
+            local w = Instance.new("WeldConstraint")
+            w.Part0 = (i == 1) and rootPart or segmentos[i-1]
+            w.Part1 = seg
+            w.Parent = seg
+            table.insert(weldsDeRigidez, w)
+        end
+    else
+        for _, w in ipairs(weldsDeRigidez) do w:Destroy() end
+        weldsDeRigidez = {}
+    end
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.F then alternarRigidez() end
+end)
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local pGui = player:WaitForChild("PlayerGui")
+
+local selectedPlayer = nil
+local peitoAtivo = false
+local minimizado = false
+local activeParts = {}
+
+-- Configurações de Tamanho Base (Serão multiplicadas pela escala do alvo)
+local ballSize = Vector3.new(1.3, 1.3, 1.3)
+local peitoSize = Vector3.new(1.1, 1.4, 1.1) 
+local biquinhoSize = Vector3.new(0.2, 0.2, 0.1)
+
+-- === INTERFACE MODERNA ===
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "ModernTrackerV2"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = pGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 260, 0, 400)
+mainFrame.Position = UDim2.new(0.5, -130, 0.4, -200)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame.BackgroundTransparency = 0.15
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner", mainFrame)
+uiCorner.CornerRadius = UDim.new(0, 10)
+
+local uiStroke = Instance.new("UIStroke", mainFrame)
+uiStroke.Color = Color3.fromRGB(70, 70, 70)
+uiStroke.Thickness = 1.5
+
+-- Top Bar
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 40)
+topBar.BackgroundTransparency = 1
+topBar.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -50, 1, 0)
+titleLabel.Position = UDim2.new(0, 15, 0, 0)
+titleLabel.Text = "CONTROL PANEL"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 14
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.BackgroundTransparency = 1
+titleLabel.Parent = topBar
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 30, 0, 30)
+minBtn.Position = UDim2.new(1, -35, 0.5, -15)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+minBtn.Font = Enum.Font.GothamBold
+minBtn.Parent = topBar
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
+
+-- Content Frame
+local contentFrame = Instance.new("Frame")
+contentFrame.Size = UDim2.new(1, 0, 1, -40)
+contentFrame.Position = UDim2.new(0, 0, 0, 40)
+contentFrame.BackgroundTransparency = 1
+contentFrame.Parent = mainFrame
+
+-- Barra de Pesquisa
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(1, -20, 0, 35)
+searchBox.Position = UDim2.new(0, 10, 0, 5)
+searchBox.PlaceholderText = "Pesquisar..."
+searchBox.Text = ""
+searchBox.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+searchBox.TextColor3 = Color3.new(1,1,1)
+searchBox.Font = Enum.Font.Gotham
+searchBox.Parent = contentFrame
+Instance.new("UICorner", searchBox)
+
+-- Lista de Players
+local scroll = Instance.new("ScrollingFrame", contentFrame)
+scroll.Size = UDim2.new(1, -10, 1, -105)
+scroll.Position = UDim2.new(0, 5, 0, 50)
+scroll.BackgroundTransparency = 1
+scroll.ScrollBarThickness = 2
+local layout = Instance.new("UIListLayout", scroll)
+layout.Padding = UDim.new(0, 5)
+
+-- Botão PEITO
+local peitoBtn = Instance.new("TextButton")
+peitoBtn.Size = UDim2.new(1, -20, 0, 40)
+peitoBtn.Position = UDim2.new(0, 10, 1, -45)
+peitoBtn.Text = "ATIVAR PEITO"
+peitoBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+peitoBtn.TextColor3 = Color3.new(1,1,1)
+peitoBtn.Font = Enum.Font.GothamBold
+peitoBtn.Parent = contentFrame
+Instance.new("UICorner", peitoBtn)
+
+-- === FUNÇÕES DE LÓGICA ===
+
+local function createPart(name, size, color, targetPart, offset)
+    local part = Instance.new("Part")
+    part.Name = name
+    part.Shape = Enum.PartType.Ball
+    part.Size = size
+    part.Color = color
+    part.Material = Enum.Material.SmoothPlastic
+    part.CanCollide = false
+    part.Massless = true
+    part.Parent = targetPart.Parent
+    part.CFrame = targetPart.CFrame * offset
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = part; weld.Part1 = targetPart; weld.Parent = part
+    table.insert(activeParts, part)
+    return part
+end
+
+local function clearParts()
+    for _, v in pairs(activeParts) do if v then v:Destroy() end end
+    activeParts = {}
+end
+
+local function getSkinColor(char)
+    local bc = char:FindFirstChildOfClass("BodyColors")
+    if bc then return bc.TorsoColor3 end
+    local t = char:FindFirstChild("LowerTorso") or char:FindFirstChild("Torso")
+    return t and t.Color or Color3.fromRGB(255, 200, 150)
+end
+
+-- === FUNÇÃO ATUALIZADA COM AJUSTE DE TAMANHO ===
+local function updateVisuals()
+    clearParts()
+    if not selectedPlayer or not selectedPlayer.Character then return end
+    
+    local char = selectedPlayer.Character
+    local color = getSkinColor(char)
+    local hip = char:FindFirstChild("LowerTorso") or char:FindFirstChild("HumanoidRootPart")
+    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    
+    if not torso then return end
+
+    -- Cálculo de Escala Baseado no Torso do Alvo
+    -- O tamanho padrão do Y de um torso R15 é cerca de 1.6, e no R6 é 2.0.
+    -- Usamos uma média para criar um multiplicador.
+    local referenceHeight = (torso.Name == "UpperTorso") and 1.6 or 2.0
+    local scaleFactor = torso.Size.Y / referenceHeight
+
+    if hip then
+        -- Multiplicamos o tamanho e o offset pelo scaleFactor
+        local dynamicBallSize = ballSize * scaleFactor
+        createPart("L_Hip", dynamicBallSize, color, hip, CFrame.new(-0.4 * scaleFactor, -0.7 * scaleFactor, 0.5 * scaleFactor))
+        createPart("R_Hip", dynamicBallSize, color, hip, CFrame.new(0.4 * scaleFactor, -0.7 * scaleFactor, 0.5 * scaleFactor))
+    end
+
+    if peitoAtivo and torso then
+        local dynamicPeitoSize = peitoSize * scaleFactor
+        local dynamicBiquinhoSize = biquinhoSize * scaleFactor
+        
+        local pL = createPart("L_P", dynamicPeitoSize, color, torso, CFrame.new(-0.4 * scaleFactor, 0.1 * scaleFactor, -0.55 * scaleFactor))
+        createPart("L_B", dynamicBiquinhoSize, Color3.fromRGB(255, 160, 160), pL, CFrame.new(0, 0, -0.55 * scaleFactor))
+        
+        local pR = createPart("R_P", dynamicPeitoSize, color, torso, CFrame.new(0.4 * scaleFactor, 0.1 * scaleFactor, -0.55 * scaleFactor))
+        createPart("R_B", dynamicBiquinhoSize, Color3.fromRGB(255, 160, 160), pR, CFrame.new(0, 0, -0.55 * scaleFactor))
+    end
+end
+
+-- Minimizar
+minBtn.MouseButton1Click:Connect(function()
+    minimizado = not minimizado
+    if minimizado then
+        contentFrame.Visible = false
+        mainFrame:TweenSize(UDim2.new(0, 260, 0, 40), "Out", "Quad", 0.3, true)
+        minBtn.Text = "+"
+    else
+        mainFrame:TweenSize(UDim2.new(0, 260, 0, 400), "Out", "Quad", 0.3, true, function()
+            contentFrame.Visible = true
+        end)
+        minBtn.Text = "-"
+    end
+end)
+
+-- Atualizar Lista
+local function updateList()
+    for _, item in pairs(scroll:GetChildren()) do if item:IsA("TextButton") then item:Destroy() end end
+    
+    local noneBtn = Instance.new("TextButton")
+    noneBtn.Size = UDim2.new(1, -5, 0, 35)
+    noneBtn.BackgroundColor3 = (selectedPlayer == nil) and Color3.fromRGB(100, 100, 100) or Color3.fromRGB(45, 45, 45)
+    noneBtn.Text = "  [ NENHUM / NONE ]"
+    noneBtn.TextColor3 = Color3.new(1,1,1)
+    noneBtn.Font = Enum.Font.GothamBold
+    noneBtn.TextSize = 12
+    noneBtn.TextXAlignment = Enum.TextXAlignment.Left
+    noneBtn.Parent = scroll
+    Instance.new("UICorner", noneBtn)
+    
+    noneBtn.MouseButton1Click:Connect(function()
+        selectedPlayer = nil
+        updateVisuals()
+        updateList()
+    end)
+
+    local filter = searchBox.Text:lower()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p.Name:lower():find(filter) or p.DisplayName:lower():find(filter) then
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, -5, 0, 35)
+            btn.BackgroundColor3 = (selectedPlayer == p) and Color3.fromRGB(80, 40, 40) or Color3.fromRGB(35, 35, 35)
+            btn.Text = "  " .. p.DisplayName
+            btn.TextColor3 = Color3.new(1,1,1)
+            btn.Font = Enum.Font.Gotham
+            btn.TextSize = 13
+            btn.TextXAlignment = Enum.TextXAlignment.Left
+            btn.Parent = scroll
+            Instance.new("UICorner", btn)
+            
+            btn.MouseButton1Click:Connect(function()
+                selectedPlayer = (selectedPlayer == p) and nil or p
+                updateVisuals()
+                updateList()
+            end)
+        end
+    end
+    scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(updateList)
+
+peitoBtn.MouseButton1Click:Connect(function()
+    peitoAtivo = not peitoAtivo
+    peitoBtn.Text = peitoAtivo and "DESATIVAR PEITO" or "ATIVAR PEITO"
+    peitoBtn.BackgroundColor3 = peitoAtivo and Color3.fromRGB(120, 40, 40) or Color3.fromRGB(45, 45, 45)
+    updateVisuals()
+end)
+
+-- Draggable
+local function makeDraggable(obj)
+    local dragging, dragStart, startPos
+    obj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true; dragStart = input.Position; startPos = obj.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
+end
+
+makeDraggable(mainFrame)
+Players.PlayerAdded:Connect(updateList)
+Players.PlayerRemoving:Connect(function(p) if selectedPlayer == p then selectedPlayer = nil; updateVisuals() end; updateList() end)
+updateList()
+local Players = game:GetService("Players")
+
+-- Função para remover as roupas de um personagem específico
+local function removerRoupas(character)
+    for _, item in pairs(character:GetChildren()) do
+        if item:IsA("Shirt") or item:IsA("Pants") or item:IsA("ShirtGraphic") then
+            item:Destroy()
+        end
+    end
+end
+
+-- 1. Remove de quem já está no jogo
+for _, player in pairs(Players:GetPlayers()) do
+    if player.Character then
+        removerRoupas(player.Character)
+    end
+    
+    -- Conecta para caso o jogador morra e renasça
+    player.CharacterAdded:Connect(removerRoupas)
+end
+
+-- 2. Conecta para novos jogadores que entrarem depois
+Players.PlayerAdded:Connect(function(newPlayer)
+    newPlayer.CharacterAdded:Connect(removerRoupas)
+end)
